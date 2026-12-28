@@ -99,7 +99,7 @@
       </div>
 
       <div class="hero-content">
-        <p class="eyebrow">API-Football &bull; Same Season &amp; League</p>
+        <p class="eyebrow">API-Football &bull; All Competitions (2022–2024) &amp; Shared League</p>
         <h1>Football Player Comparer</h1>
         <p class="hero-subtitle">
           Strike from kick-off, pick Player 1 mid-flight, beat the sliding defender with Player 2, and fire both stat sheets past the keeper into the net.
@@ -166,7 +166,14 @@
       </div>
 
       <div class="actions control-deck card-3d">
-        <div class="season-group">
+        <div class="mode-group">
+          <label for="mode-select">Comparison</label>
+          <select id="mode-select">
+            <option value="all-2022-2024" selected>All competitions, 2022–2024</option>
+            <option value="shared-league">Shared league (single season)</option>
+          </select>
+        </div>
+        <div class="season-group" id="season-group" hidden>
           <label for="season-select">Season</label>
           <select id="season-select">
             <option value="2024">2024</option>
