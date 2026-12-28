@@ -1,8 +1,25 @@
 let player1Id = null;
 let player2Id = null;
+let player1Name = null;
+let player2Name = null;
 let lastComparison = null;
 
 const API_BASE = "http://127.0.0.1:8000";
+const ALL_COMPETITIONS_MODE = "all-2022-2024";
+const SHARED_LEAGUE_MODE = "shared-league";
+const ALL_SEASONS = [2022, 2023, 2024];
+
+function getSelectedMode() {
+  const modeSelect = document.getElementById("mode-select");
+  return modeSelect ? modeSelect.value : ALL_COMPETITIONS_MODE;
+}
+
+function updateModeControls() {
+  const seasonGroup = document.getElementById("season-group");
+  if (seasonGroup) {
+    seasonGroup.hidden = getSelectedMode() !== SHARED_LEAGUE_MODE;
+  }
+}
 
 function showStatus(message, isError = false) {
   const statusEl = document.getElementById("status-message");
@@ -108,15 +125,17 @@ function savePlayer(playerNumber, id, name) {
 
   if (playerNumber === 1) {
     player1Id = id;
+    player1Name = name;
   } else {
     player2Id = id;
+    player2Name = name;
   }
 
   document.getElementById("saved" + playerNumber).textContent = "Saved: " + name;
   document.getElementById("results" + playerNumber).innerHTML = "";
 
   if (player1Id !== null && player2Id !== null) {
-    showStatus("Both players saved. Click Compare.");
+    showStatus("Both players saved. Click Shoot & Compare.");
   } else {
     showStatus("");
   }
@@ -125,6 +144,8 @@ function savePlayer(playerNumber, id, name) {
 function resetPlayers() {
   player1Id = null;
   player2Id = null;
+  player1Name = null;
+  player2Name = null;
   lastComparison = null;
 
   document.getElementById("search1").value = "";
@@ -175,32 +196,80 @@ function formatStat(value) {
   return value === null || value === undefined || value === "" ? "—" : String(value);
 }
 
-function aggregateLeagueStats(statsList, leagueId) {
-  const entries = statsList.filter(s => s && s.league && s.league.id === leagueId);
+function aggregateStatsEntries(entries, teamSeparator = " / ") {
   const teams = [];
   const positions = [];
 
   entries.forEach(entry => {
-    const teamName = entry.team && entry.team.name;
+    const teamName = entry && entry.team && entry.team.name;
     if (teamName && !teams.includes(teamName)) {
       teams.push(teamName);
     }
-    const position = entry.games && entry.games.position;
+    const position = entry && entry.games && entry.games.position;
     if (position && !positions.includes(position)) {
       positions.push(position);
     }
   });
 
   return {
-    team: teams.length ? teams.join(" / ") : null,
+    team: teams.length ? teams.join(teamSeparator) : null,
     position: positions.length ? positions.join(" / ") : null,
-    appearances: sumNullable(entries, e => e.games && e.games.appearences),
-    minutes: sumNullable(entries, e => e.games && e.games.minutes),
-    goals: sumNullable(entries, e => e.goals && e.goals.total),
-    assists: sumNullable(entries, e => e.goals && e.goals.assists),
-    yellowCards: sumNullable(entries, e => e.cards && e.cards.yellow),
-    redCards: sumNullable(entries, e => e.cards && e.cards.red)
+    appearances: sumNullable(entries, e => e && e.games && e.games.appearences),
+    minutes: sumNullable(entries, e => e && e.games && e.games.minutes),
+    goals: sumNullable(entries, e => e && e.goals && e.goals.total),
+    assists: sumNullable(entries, e => e && e.goals && e.goals.assists),
+    yellowCards: sumNullable(entries, e => e && e.cards && e.cards.yellow),
+    redCards: sumNullable(entries, e => e && e.cards && e.cards.red)
   };
+}
+
+function aggregateLeagueStats(statsList, leagueId) {
+  const entries = statsList.filter(s => s && s.league && s.league.id === leagueId);
+  return aggregateStatsEntries(entries, " / ");
+}
+
+function buildComparisonTable(p1Name, p2Name, rows) {
+  const table = document.createElement("table");
+  table.className = "comparison-table";
+
+  const thead = document.createElement("thead");
+  const headerRow = document.createElement("tr");
+  ["Stat", p1Name, p2Name].forEach(text => {
+    const th = document.createElement("th");
+    th.textContent = text;
+    headerRow.appendChild(th);
+  });
+  thead.appendChild(headerRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+  rows.forEach(([label, val1, val2, mode]) => {
+    const tr = document.createElement("tr");
+
+    const labelTd = document.createElement("td");
+    labelTd.textContent = label;
+    tr.appendChild(labelTd);
+
+    const td1 = document.createElement("td");
+    td1.textContent = formatStat(val1);
+    const td2 = document.createElement("td");
+    td2.textContent = formatStat(val2);
+
+    if (typeof val1 === "number" && typeof val2 === "number" && val1 !== val2) {
+      if (mode === "high") {
+        (val1 > val2 ? td1 : td2).classList.add("winner");
+      } else if (mode === "low") {
+        (val1 < val2 ? td1 : td2).classList.add("winner");
+      }
+    }
+
+    tr.appendChild(td1);
+    tr.appendChild(td2);
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+
+  return table;
 }
 
 function getLeagueNames(statsList) {
@@ -246,8 +315,69 @@ function getSharedLeagues(p1Stats, p2Stats) {
   return shared;
 }
 
+function renderAllCompetitionsComparison() {
+  if (!lastComparison || lastComparison.mode !== ALL_COMPETITIONS_MODE) {
+    return;
+  }
+
+  const output = document.getElementById("comparison-output");
+  output.innerHTML = "";
+
+  const { seasons, p1DisplayName, p2DisplayName, p1Stats, p2Stats, p1MissingSeasons, p2MissingSeasons } = lastComparison;
+
+  const scopeBar = document.createElement("div");
+  scopeBar.className = "scope-bar";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "All competitions, 2022–2024";
+  scopeBar.appendChild(heading);
+
+  const rangeBadge = document.createElement("span");
+  rangeBadge.className = "scope-range";
+  rangeBadge.textContent = "Seasons " + seasons.join(", ");
+  scopeBar.appendChild(rangeBadge);
+
+  output.appendChild(scopeBar);
+
+  const p1Agg = aggregateStatsEntries(p1Stats, ", ");
+  const p2Agg = aggregateStatsEntries(p2Stats, ", ");
+
+  const rows = [
+    ["Clubs", p1Agg.team, p2Agg.team, "none"],
+    ["Position", p1Agg.position, p2Agg.position, "none"],
+    ["Appearances", p1Agg.appearances, p2Agg.appearances, "high"],
+    ["Minutes", p1Agg.minutes, p2Agg.minutes, "high"],
+    ["Goals", p1Agg.goals, p2Agg.goals, "high"],
+    ["Assists", p1Agg.assists, p2Agg.assists, "high"],
+    ["Yellow Cards", p1Agg.yellowCards, p2Agg.yellowCards, "low"],
+    ["Red Cards", p1Agg.redCards, p2Agg.redCards, "low"]
+  ];
+
+  output.appendChild(buildComparisonTable(p1DisplayName, p2DisplayName, rows));
+
+  const noteParts = [
+    "Summed across all competitions returned for seasons 2022, 2023, and 2024."
+  ];
+  if (p1MissingSeasons.length > 0) {
+    noteParts.push("No stats returned for " + p1DisplayName + ": " + p1MissingSeasons.join(", ") + ".");
+  }
+  if (p2MissingSeasons.length > 0) {
+    noteParts.push("No stats returned for " + p2DisplayName + ": " + p2MissingSeasons.join(", ") + ".");
+  }
+
+  const note = document.createElement("p");
+  note.className = "scope-note";
+  note.textContent = noteParts.join(" ");
+  output.appendChild(note);
+}
+
 function renderComparison(selectedLeagueId) {
   if (!lastComparison) {
+    return;
+  }
+
+  if (lastComparison.mode === ALL_COMPETITIONS_MODE) {
+    renderAllCompetitionsComparison();
     return;
   }
 
@@ -257,8 +387,8 @@ function renderComparison(selectedLeagueId) {
   const { season, p1, p2, sharedLeagues } = lastComparison;
   const p1Stats = p1.statistics || [];
   const p2Stats = p2.statistics || [];
-  const p1Name = (p1.player && p1.player.name) || "Player 1";
-  const p2Name = (p2.player && p2.player.name) || "Player 2";
+  const p1Name = (p1.player && p1.player.name) || player1Name || "Player 1";
+  const p2Name = (p2.player && p2.player.name) || player2Name || "Player 2";
 
   if (sharedLeagues.length === 0) {
     const msg = document.createElement("p");
@@ -326,47 +456,111 @@ function renderComparison(selectedLeagueId) {
     ["Red Cards", p1Agg.redCards, p2Agg.redCards, "low"]
   ];
 
-  const table = document.createElement("table");
-  table.className = "comparison-table";
+  output.appendChild(buildComparisonTable(p1Name, p2Name, rows));
+}
 
-  const thead = document.createElement("thead");
-  const headerRow = document.createElement("tr");
-  ["Stat", p1Name, p2Name].forEach(text => {
-    const th = document.createElement("th");
-    th.textContent = text;
-    headerRow.appendChild(th);
-  });
-  thead.appendChild(headerRow);
-  table.appendChild(thead);
-
-  const tbody = document.createElement("tbody");
-  rows.forEach(([label, val1, val2, mode]) => {
-    const tr = document.createElement("tr");
-
-    const labelTd = document.createElement("td");
-    labelTd.textContent = label;
-    tr.appendChild(labelTd);
-
-    const td1 = document.createElement("td");
-    td1.textContent = formatStat(val1);
-    const td2 = document.createElement("td");
-    td2.textContent = formatStat(val2);
-
-    if (typeof val1 === "number" && typeof val2 === "number" && val1 !== val2) {
-      if (mode === "high") {
-        (val1 > val2 ? td1 : td2).classList.add("winner");
-      } else if (mode === "low") {
-        (val1 < val2 ? td1 : td2).classList.add("winner");
+function fetchPlayerSeason(playerId, season, label) {
+  return fetchJson(
+    API_BASE + "/stats?player_id=" + encodeURIComponent(playerId) + "&season=" + encodeURIComponent(season)
+  )
+    .then(data => {
+      if (!data || !Array.isArray(data.response)) {
+        throw new Error("Invalid stats response.");
       }
-    }
+      return data.response[0] || null;
+    })
+    .catch(err => {
+      const detail = err && err.message ? err.message : "Request failed.";
+      throw new Error("Failed to load " + label + " (" + season + "): " + detail);
+    });
+}
 
-    tr.appendChild(td1);
-    tr.appendChild(td2);
-    tbody.appendChild(tr);
-  });
-  table.appendChild(tbody);
+function compareAllCompetitions(compareBtn) {
+  const label1 = player1Name || "Player 1";
+  const label2 = player2Name || "Player 2";
+  const goalArena = document.getElementById("goal-arena");
 
-  output.appendChild(table);
+  if (goalArena) {
+    goalArena.classList.remove("goal-scored");
+  }
+  showStatus("Loading all competitions for seasons 2022–2024 (6 requests)...");
+  document.getElementById("comparison-output").innerHTML = "";
+
+  const requests = [
+    ...ALL_SEASONS.map(season => fetchPlayerSeason(player1Id, season, label1)),
+    ...ALL_SEASONS.map(season => fetchPlayerSeason(player2Id, season, label2))
+  ];
+
+  Promise.all(requests)
+    .then(results => {
+      const p1Results = results.slice(0, ALL_SEASONS.length);
+      const p2Results = results.slice(ALL_SEASONS.length);
+
+      const p1Stats = [];
+      const p2Stats = [];
+      const p1MissingSeasons = [];
+      const p2MissingSeasons = [];
+      let p1DisplayName = label1;
+      let p2DisplayName = label2;
+
+      ALL_SEASONS.forEach((season, idx) => {
+        const entry1 = p1Results[idx];
+        const stats1 = entry1 && Array.isArray(entry1.statistics) ? entry1.statistics : [];
+        if (entry1 && entry1.player && entry1.player.name) {
+          p1DisplayName = entry1.player.name;
+        }
+        if (stats1.length === 0) {
+          p1MissingSeasons.push(season);
+        } else {
+          p1Stats.push(...stats1);
+        }
+
+        const entry2 = p2Results[idx];
+        const stats2 = entry2 && Array.isArray(entry2.statistics) ? entry2.statistics : [];
+        if (entry2 && entry2.player && entry2.player.name) {
+          p2DisplayName = entry2.player.name;
+        }
+        if (stats2.length === 0) {
+          p2MissingSeasons.push(season);
+        } else {
+          p2Stats.push(...stats2);
+        }
+      });
+
+      if (p1Stats.length === 0 || p2Stats.length === 0) {
+        lastComparison = null;
+        showStatus("No competition stats returned for one or both players across 2022–2024.", true);
+        return;
+      }
+
+      lastComparison = {
+        mode: ALL_COMPETITIONS_MODE,
+        seasons: ALL_SEASONS,
+        p1DisplayName,
+        p2DisplayName,
+        p1Stats,
+        p2Stats,
+        p1MissingSeasons,
+        p2MissingSeasons
+      };
+
+      showStatus("");
+      renderAllCompetitionsComparison();
+      triggerGoalShot();
+    })
+    .catch(err => {
+      lastComparison = null;
+      document.getElementById("comparison-output").innerHTML = "";
+      if (goalArena) {
+        goalArena.classList.remove("goal-scored");
+      }
+      showStatus((err && err.message ? err.message : "Failed to load player stats.") + " No totals shown.", true);
+    })
+    .finally(() => {
+      if (compareBtn) {
+        compareBtn.disabled = false;
+      }
+    });
 }
 
 function compareStats() {
@@ -375,22 +569,34 @@ function compareStats() {
     return;
   }
 
-  const season = document.getElementById("season-select").value;
   const compareBtn = document.getElementById("compare-btn");
   if (compareBtn) {
     compareBtn.disabled = true;
   }
 
+  if (getSelectedMode() === ALL_COMPETITIONS_MODE) {
+    compareAllCompetitions(compareBtn);
+    return;
+  }
+
+  const season = document.getElementById("season-select").value;
+  const label1 = player1Name || "Player 1";
+  const label2 = player2Name || "Player 2";
+  const goalArena = document.getElementById("goal-arena");
+
+  if (goalArena) {
+    goalArena.classList.remove("goal-scored");
+  }
   showStatus("Loading season " + season + " stats...");
   document.getElementById("comparison-output").innerHTML = "";
 
   Promise.all([
-    fetchJson(API_BASE + "/stats?player_id=" + encodeURIComponent(player1Id) + "&season=" + encodeURIComponent(season)),
-    fetchJson(API_BASE + "/stats?player_id=" + encodeURIComponent(player2Id) + "&season=" + encodeURIComponent(season))
+    fetchPlayerSeason(player1Id, season, label1),
+    fetchPlayerSeason(player2Id, season, label2)
   ])
     .then(results => {
-      const p1 = results[0] && Array.isArray(results[0].response) ? results[0].response[0] : null;
-      const p2 = results[1] && Array.isArray(results[1].response) ? results[1].response[0] : null;
+      const p1 = results[0];
+      const p2 = results[1];
 
       if (!p1 || !p2) {
         lastComparison = null;
@@ -408,7 +614,7 @@ function compareStats() {
       }
 
       const sharedLeagues = getSharedLeagues(p1Stats, p2Stats);
-      lastComparison = { season, p1, p2, sharedLeagues };
+      lastComparison = { mode: SHARED_LEAGUE_MODE, season, p1, p2, sharedLeagues };
 
       if (sharedLeagues.length > 0) {
         showStatus("");
@@ -599,4 +805,20 @@ function initPitchScene() {
   updatePitchScene();
 }
 
-document.addEventListener("DOMContentLoaded", initPitchScene);
+function initControls() {
+  const modeSelect = document.getElementById("mode-select");
+  if (modeSelect) {
+    modeSelect.addEventListener("change", function() {
+      updateModeControls();
+      if (player1Id !== null && player2Id !== null) {
+        showStatus("Comparison mode updated. Click Shoot & Compare.");
+      }
+    });
+  }
+  updateModeControls();
+}
+
+document.addEventListener("DOMContentLoaded", function() {
+  initControls();
+  initPitchScene();
+});
