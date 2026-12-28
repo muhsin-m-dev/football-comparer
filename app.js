@@ -2,50 +2,107 @@ let player1Id = null;
 let player2Id = null;
 let lastComparison = null;
 
+const API_BASE = "http://127.0.0.1:8000";
+
+function showStatus(message, isError = false) {
+  const statusEl = document.getElementById("status-message");
+  statusEl.textContent = message;
+  statusEl.className = isError ? "error" : "";
+}
+
+function fetchJson(url) {
+  return fetch(url)
+    .catch(() => {
+      throw new Error("Cannot reach backend server. Make sure uvicorn is running on port 8000.");
+    })
+    .then(response =>
+      response.json()
+        .catch(() => ({}))
+        .then(data => {
+          if (!response.ok) {
+            throw new Error(data.detail || "Request failed (HTTP " + response.status + ").");
+          }
+          if (data.errors && !Array.isArray(data.errors) && Object.keys(data.errors).length > 0) {
+            throw new Error(Object.values(data.errors).join("; "));
+          }
+          return data;
+        })
+    );
+}
+
 function searchPlayer(playerNumber) {
-  let searchText = document.getElementById("search" + playerNumber).value;
+  const input = document.getElementById("search" + playerNumber);
+  const searchText = input.value.trim();
+  const resultsDiv = document.getElementById("results" + playerNumber);
 
-  fetch("http://127.0.0.1:8000/search?player=" + searchText)
-    .then(response => response.json())
+  if (searchText.length < 3) {
+    resultsDiv.innerHTML = "";
+    showStatus("Enter at least 3 characters to search.", true);
+    return;
+  }
+
+  const button = document.querySelector("#player" + playerNumber + "-box button");
+  if (button) {
+    button.disabled = true;
+  }
+  resultsDiv.innerHTML = "";
+  showStatus("Searching for " + searchText + "...");
+
+  fetchJson(API_BASE + "/search?player=" + encodeURIComponent(searchText))
     .then(data => {
-      let resultsDiv = document.getElementById("results" + playerNumber);
-      resultsDiv.innerHTML = "";
+      const items = Array.isArray(data.response) ? data.response : [];
+      if (items.length === 0) {
+        const emptyMsg = document.createElement("div");
+        emptyMsg.className = "empty-message";
+        emptyMsg.textContent = "No players found for \"" + searchText + "\".";
+        resultsDiv.appendChild(emptyMsg);
+        showStatus("No players found.", true);
+        return;
+      }
 
-      data.response.forEach(item => {
-        let player = item.player;
-        let div = document.createElement("div");
+      showStatus("");
+      items.forEach(item => {
+        if (!item || !item.player) {
+          return;
+        }
+        const player = item.player;
+        const div = document.createElement("div");
         div.className = "result-item";
-        div.textContent = player.name + " (" + player.nationality + ")";
+        div.textContent = player.name + " (" + (player.nationality || "Unknown") + ")";
         div.onclick = function() {
           savePlayer(playerNumber, player.id, player.name);
         };
         resultsDiv.appendChild(div);
       });
+    })
+    .catch(err => {
+      showStatus(err.message || "Search failed.", true);
+    })
+    .finally(() => {
+      if (button) {
+        button.disabled = false;
+      }
     });
-}
-
-function showStatus(message) {
-  document.getElementById("status-message").textContent = message;
 }
 
 function savePlayer(playerNumber, id, name) {
   if (player1Id !== null && player2Id !== null) {
-    showStatus("Two players are already saved. Click Reset to choose different players.");
+    showStatus("Two players are already saved. Click Reset to choose different players.", true);
     return;
   }
 
   if (id === player1Id || id === player2Id) {
-    showStatus(name + " is already saved. Choose a different player.");
+    showStatus(name + " is already saved. Choose a different player.", true);
     return;
   }
 
   if (playerNumber === 1 && player1Id !== null) {
-    showStatus("Player 1 is already saved. Click Reset to change players.");
+    showStatus("Player 1 is already saved. Click Reset to change players.", true);
     return;
   }
 
   if (playerNumber === 2 && player2Id !== null) {
-    showStatus("Player 2 is already saved. Click Reset to change players.");
+    showStatus("Player 2 is already saved. Click Reset to change players.", true);
     return;
   }
 
@@ -280,36 +337,60 @@ function renderComparison(selectedLeagueId) {
 
 function compareStats() {
   if (player1Id === null || player2Id === null) {
-    showStatus("Please search and save both players first.");
+    showStatus("Please search and save both players first.", true);
     return;
   }
 
   const season = document.getElementById("season-select").value;
+  const compareBtn = document.getElementById("compare-btn");
+  if (compareBtn) {
+    compareBtn.disabled = true;
+  }
+
   showStatus("Loading season " + season + " stats...");
   document.getElementById("comparison-output").innerHTML = "";
 
   Promise.all([
-    fetch("http://127.0.0.1:8000/stats?player_id=" + encodeURIComponent(player1Id) + "&season=" + encodeURIComponent(season)).then(res => res.json()),
-    fetch("http://127.0.0.1:8000/stats?player_id=" + encodeURIComponent(player2Id) + "&season=" + encodeURIComponent(season)).then(res => res.json())
-  ]).then(results => {
-    const p1 = results[0] && results[0].response && results[0].response[0];
-    const p2 = results[1] && results[1].response && results[1].response[0];
+    fetchJson(API_BASE + "/stats?player_id=" + encodeURIComponent(player1Id) + "&season=" + encodeURIComponent(season)),
+    fetchJson(API_BASE + "/stats?player_id=" + encodeURIComponent(player2Id) + "&season=" + encodeURIComponent(season))
+  ])
+    .then(results => {
+      const p1 = results[0] && Array.isArray(results[0].response) ? results[0].response[0] : null;
+      const p2 = results[1] && Array.isArray(results[1].response) ? results[1].response[0] : null;
 
-    if (!p1 || !p2) {
+      if (!p1 || !p2) {
+        lastComparison = null;
+        showStatus("Stats not available for one or both players in season " + season + ".", true);
+        return;
+      }
+
+      const p1Stats = Array.isArray(p1.statistics) ? p1.statistics : [];
+      const p2Stats = Array.isArray(p2.statistics) ? p2.statistics : [];
+
+      if (p1Stats.length === 0 || p2Stats.length === 0) {
+        lastComparison = null;
+        showStatus("No competition stats returned for one or both players in season " + season + ".", true);
+        return;
+      }
+
+      const sharedLeagues = getSharedLeagues(p1Stats, p2Stats);
+      lastComparison = { season, p1, p2, sharedLeagues };
+
+      if (sharedLeagues.length > 0) {
+        showStatus("");
+        renderComparison(sharedLeagues[0].id);
+      } else {
+        showStatus("No shared competition found for season " + season + ".", true);
+        renderComparison(null);
+      }
+    })
+    .catch(err => {
       lastComparison = null;
-      showStatus("Stats not available for one or both players in season " + season + ".");
-      return;
-    }
-
-    const sharedLeagues = getSharedLeagues(p1.statistics || [], p2.statistics || []);
-    lastComparison = { season, p1, p2, sharedLeagues };
-
-    if (sharedLeagues.length > 0) {
-      showStatus("");
-      renderComparison(sharedLeagues[0].id);
-    } else {
-      showStatus("No shared competition found for season " + season + ".");
-      renderComparison(null);
-    }
-  });
+      showStatus(err.message || "Failed to load player stats.", true);
+    })
+    .finally(() => {
+      if (compareBtn) {
+        compareBtn.disabled = false;
+      }
+    });
 }
