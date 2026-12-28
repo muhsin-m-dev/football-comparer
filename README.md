@@ -18,8 +18,8 @@ _Add a screenshot from your browser as `screenshot.png` and embed it here with `
 
 1. Clone the repository:
    ```bash
-   git clone https://github.com/muhsin-m-dev/football_comparer.git
-   cd football_comparer
+   git clone https://github.com/muhsin-m-dev/football-comparer.git
+   cd football-comparer
    ```
 
 2. Create and activate a virtual environment:
