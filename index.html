@@ -26,7 +26,12 @@
     </div>
   </div>
 
-  <button id="compare-btn" onclick="compareStats()">Compare</button>
+  <div class="actions">
+    <button id="compare-btn" onclick="compareStats()">Compare</button>
+    <button id="reset-btn" onclick="resetPlayers()">Reset</button>
+  </div>
+
+  <p id="status-message" role="status"></p>
 
   <div id="comparison-output"></div>
 

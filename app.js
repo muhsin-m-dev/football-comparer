@@ -23,7 +23,31 @@ function searchPlayer(playerNumber) {
     });
 }
 
+function showStatus(message) {
+  document.getElementById("status-message").textContent = message;
+}
+
 function savePlayer(playerNumber, id, name) {
+  if (player1Id !== null && player2Id !== null) {
+    showStatus("Two players are already saved. Click Reset to choose different players.");
+    return;
+  }
+
+  if (id === player1Id || id === player2Id) {
+    showStatus(name + " is already saved. Choose a different player.");
+    return;
+  }
+
+  if (playerNumber === 1 && player1Id !== null) {
+    showStatus("Player 1 is already saved. Click Reset to change players.");
+    return;
+  }
+
+  if (playerNumber === 2 && player2Id !== null) {
+    showStatus("Player 2 is already saved. Click Reset to change players.");
+    return;
+  }
+
   if (playerNumber === 1) {
     player1Id = id;
   } else {
@@ -32,6 +56,26 @@ function savePlayer(playerNumber, id, name) {
 
   document.getElementById("saved" + playerNumber).textContent = "Saved: " + name;
   document.getElementById("results" + playerNumber).innerHTML = "";
+
+  if (player1Id !== null && player2Id !== null) {
+    showStatus("Both players saved. Click Compare.");
+  } else {
+    showStatus("");
+  }
+}
+
+function resetPlayers() {
+  player1Id = null;
+  player2Id = null;
+
+  document.getElementById("search1").value = "";
+  document.getElementById("search2").value = "";
+  document.getElementById("results1").innerHTML = "";
+  document.getElementById("results2").innerHTML = "";
+  document.getElementById("saved1").textContent = "";
+  document.getElementById("saved2").textContent = "";
+  document.getElementById("comparison-output").innerHTML = "";
+  showStatus("Selections reset.");
 }
 
 function compareStats() {
