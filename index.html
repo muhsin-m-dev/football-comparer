@@ -2,44 +2,215 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Football Player Comparer</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <h1>Football Player Comparer</h1>
-
-  <div class="search-container">
-    <div class="player-box" id="player1-box">
-      <h2>Player 1</h2>
-      <input type="text" id="search1" placeholder="Search player...">
-      <button onclick="searchPlayer(1)">Search</button>
-      <div id="results1" class="results"></div>
-      <div id="saved1" class="saved-player"></div>
+  <!-- Full-background 3D stadium & pitch world -->
+  <div class="pitch-world" aria-hidden="true">
+    <div class="stadium-sky">
+      <div class="floodlight floodlight-left"></div>
+      <div class="floodlight floodlight-right"></div>
+      <div class="crowd-glow"></div>
     </div>
 
-    <div class="player-box" id="player2-box">
-      <h2>Player 2</h2>
-      <input type="text" id="search2" placeholder="Search player...">
-      <button onclick="searchPlayer(2)">Search</button>
-      <div id="results2" class="results"></div>
-      <div id="saved2" class="saved-player"></div>
+    <div class="pitch-stage">
+      <div class="pitch-plane" id="pitch-plane">
+        <div class="turf-stripes"></div>
+        <div class="pitch-line halfway-line"></div>
+        <div class="center-circle"></div>
+        <div class="center-spot"></div>
+        <div class="penalty-arc"></div>
+        <div class="penalty-box"></div>
+        <div class="six-yard-box"></div>
+        <div class="penalty-spot"></div>
+      </div>
+    </div>
+
+    <!-- Subtle stadium rain ambience -->
+    <div class="rain-layer"></div>
+
+    <!-- Trajectory arc glow behind the ball -->
+    <svg class="flight-path" viewBox="0 0 1000 600" preserveAspectRatio="none">
+      <path
+        id="trajectory-line"
+        d="M 500 560 C 260 440, 200 280, 320 220 C 460 150, 740 250, 680 150 C 640 85, 520 120, 500 95"
+        fill="none"
+        stroke="rgba(124, 255, 160, 0.22)"
+        stroke-width="2.5"
+        stroke-dasharray="10 12"
+      />
+    </svg>
+
+    <!-- Hero 3D football that travels through the scene as you scroll/compare -->
+    <div class="ball-rig" id="ball-rig">
+      <div class="ball-trail" aria-hidden="true"></div>
+      <div class="ball-shadow" id="ball-shadow"></div>
+      <div class="ball-body" id="ball-body">
+        <svg viewBox="0 0 100 100" class="football-svg">
+          <defs>
+            <radialGradient id="ballShade" cx="34%" cy="28%" r="72%">
+              <stop offset="0%" stop-color="#ffffff" />
+              <stop offset="48%" stop-color="#e9edf0" />
+              <stop offset="78%" stop-color="#9ca6af" />
+              <stop offset="100%" stop-color="#3c464f" />
+            </radialGradient>
+            <radialGradient id="panelShade" cx="35%" cy="30%" r="75%">
+              <stop offset="0%" stop-color="#323b42" />
+              <stop offset="100%" stop-color="#0f1418" />
+            </radialGradient>
+          </defs>
+          <circle cx="50" cy="50" r="46" fill="url(#ballShade)" />
+          <polygon points="50,24 67,37 61,57 39,57 33,37" fill="url(#panelShade)" />
+          <polygon points="50,4 66,14 60,24 40,24 34,14" fill="url(#panelShade)" opacity="0.92" />
+          <polygon points="88,28 84,48 68,46 67,37 78,22" fill="url(#panelShade)" opacity="0.92" />
+          <polygon points="12,28 22,22 33,37 32,46 16,48" fill="url(#panelShade)" opacity="0.92" />
+          <polygon points="75,84 58,88 53,70 61,57 79,63" fill="url(#panelShade)" opacity="0.9" />
+          <polygon points="25,84 21,63 39,57 47,70 42,88" fill="url(#panelShade)" opacity="0.9" />
+          <g stroke="#1b2329" stroke-width="1.8" fill="none" opacity="0.65">
+            <line x1="50" y1="24" x2="50" y2="12" />
+            <line x1="67" y1="37" x2="77" y2="28" />
+            <line x1="33" y1="37" x2="23" y2="28" />
+            <line x1="61" y1="57" x2="70" y2="70" />
+            <line x1="39" y1="57" x2="30" y2="70" />
+          </g>
+          <ellipse cx="35" cy="26" rx="15" ry="8" fill="rgba(255,255,255,0.5)" transform="rotate(-28 35 26)" />
+          <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(0,0,0,0.35)" stroke-width="1.5" />
+        </svg>
+      </div>
     </div>
   </div>
 
-  <div class="actions">
-    <label for="season-select">Season:</label>
-    <select id="season-select">
-      <option value="2024">2024</option>
-      <option value="2023" selected>2023</option>
-      <option value="2022">2022</option>
-    </select>
-    <button id="compare-btn" onclick="compareStats()">Compare</button>
-    <button id="reset-btn" onclick="resetPlayers()">Reset</button>
-  </div>
+  <!-- Minimal floating stage navigation -->
+  <nav class="stage-nav" aria-label="Pitch stages">
+    <a href="#stage-kick" class="nav-dot active" data-stage="0" title="Kick Off"><span>Kick Off</span></a>
+    <a href="#stage-p1" class="nav-dot" data-stage="1" title="Player 1"><span>Player 1</span></a>
+    <a href="#stage-p2" class="nav-dot" data-stage="2" title="Player 2"><span>Player 2</span></a>
+    <a href="#stage-goal" class="nav-dot" data-stage="3" title="Goal Stats"><span>Goal</span></a>
+  </nav>
 
-  <p id="status-message" role="status"></p>
+  <main class="scene-flow">
+    <!-- STAGE 1: REALISTIC FULL-BG FOOTBALLER KICK-OFF -->
+    <section class="pitch-section hero-section" id="stage-kick" data-stage="0">
+      <div class="hero-backdrop" id="hero-backdrop" aria-hidden="true">
+        <img src="assets/kickoff-striker.jpg" alt="" class="hero-bg-img" id="hero-bg-img">
+        <div class="hero-bg-scrim"></div>
+      </div>
 
-  <div id="comparison-output"></div>
+      <div class="hero-content">
+        <p class="eyebrow">API-Football &bull; Same Season &amp; League</p>
+        <h1>Football Player Comparer</h1>
+        <p class="hero-subtitle">
+          Strike from kick-off, pick Player 1 mid-flight, beat the sliding defender with Player 2, and fire both stat sheets past the keeper into the net.
+        </p>
+
+        <div class="hero-cta-row">
+          <a href="#stage-p1" class="btn-primary" id="kickoff-btn">Kick Off &amp; Compare</a>
+          <button type="button" class="btn-ghost" id="replay-kick-btn">Replay Strike</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 2: PLAYER 1 (BALL SOARING MID-AIR) -->
+    <section class="pitch-section stage-player stage-p1" id="stage-p1" data-stage="1">
+      <div class="stage-badge">01 &bull; Mid-Air Flight</div>
+      <div class="stage-grid stage-grid-left">
+        <div class="player-box card-3d" id="player1-box">
+          <div class="card-glow"></div>
+          <h2>Player 1</h2>
+          <input type="text" id="search1" placeholder="Search player (e.g. Haaland)...">
+          <button onclick="searchPlayer(1)">Search</button>
+          <div id="results1" class="results"></div>
+          <div id="saved1" class="saved-player"></div>
+        </div>
+
+        <div class="stage-visual midair-visual" aria-hidden="true">
+          <div class="air-altitude">
+            <div class="altitude-glow"></div>
+            <div class="air-ring air-ring-1"></div>
+            <div class="air-ring air-ring-2"></div>
+            <div class="altitude-line"></div>
+          </div>
+          <div class="stage-caption">
+            <span class="caption-label">Ball soaring mid-air</span>
+            <span class="caption-sub">Select your first player as the pass climbs</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- STAGE 3: PLAYER 2 (DRIBBLING PAST THE SLIDING DEFENDER) -->
+    <section class="pitch-section stage-player stage-p2" id="stage-p2" data-stage="2">
+      <div class="stage-badge">02 &bull; Past the Defender</div>
+      <div class="stage-grid stage-grid-right">
+        <div class="action-photo-card card-3d" aria-hidden="true">
+          <div class="photo-frame">
+            <img src="assets/dribble-defender.jpg" alt="" class="scene-photo">
+            <div class="photo-vignette"></div>
+          </div>
+          <div class="photo-caption">
+            <span class="caption-label">Skipping past the tackle</span>
+            <span class="caption-sub">Choose your rival to complete the duel</span>
+          </div>
+        </div>
+
+        <div class="player-box card-3d" id="player2-box">
+          <div class="card-glow"></div>
+          <h2>Player 2</h2>
+          <input type="text" id="search2" placeholder="Search player (e.g. Salah)...">
+          <button onclick="searchPlayer(2)">Search</button>
+          <div id="results2" class="results"></div>
+          <div id="saved2" class="saved-player"></div>
+        </div>
+      </div>
+
+      <div class="actions control-deck card-3d">
+        <div class="season-group">
+          <label for="season-select">Season</label>
+          <select id="season-select">
+            <option value="2024">2024</option>
+            <option value="2023" selected>2023</option>
+            <option value="2022">2022</option>
+          </select>
+        </div>
+        <button id="compare-btn" onclick="compareStats()">Shoot &amp; Compare</button>
+        <button id="reset-btn" onclick="resetPlayers()">Reset</button>
+      </div>
+
+      <p id="status-message" role="status"></p>
+    </section>
+
+    <!-- STAGE 4: PAST THE GOALKEEPER & INSIDE THE GOAL POST -->
+    <section class="pitch-section stage-goal" id="stage-goal" data-stage="3">
+      <div class="stage-badge">03 &bull; Past the Keeper &amp; In the Net</div>
+
+      <div class="goal-arena" id="goal-arena">
+        <div class="goal-flash" id="goal-flash" aria-hidden="true">GOAL!</div>
+
+        <!-- 3D Goal post frame backed by the full-stretch diving goalkeeper photo -->
+        <div class="goal-frame" id="goal-frame">
+          <div class="keeper-bg" aria-hidden="true">
+            <img src="assets/goalkeeper-dive.jpg" alt="" class="keeper-bg-img">
+            <div class="keeper-bg-scrim"></div>
+          </div>
+          <div class="goal-net-bg" aria-hidden="true"></div>
+          <div class="goal-post goal-crossbar" aria-hidden="true"></div>
+          <div class="goal-post goal-left" aria-hidden="true"></div>
+          <div class="goal-post goal-right" aria-hidden="true"></div>
+
+          <div class="goal-inside">
+            <div id="comparison-output">
+              <div class="goal-placeholder">
+                <p class="placeholder-title">Empty Net — Beat the Keeper</p>
+                <p class="placeholder-sub">Save two players above and hit <strong>Shoot &amp; Compare</strong> to launch their stats past the keeper and inside the goal.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <script src="app.js"></script>
 </body>

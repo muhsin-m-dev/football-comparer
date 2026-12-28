@@ -133,7 +133,26 @@ function resetPlayers() {
   document.getElementById("results2").innerHTML = "";
   document.getElementById("saved1").textContent = "";
   document.getElementById("saved2").textContent = "";
-  document.getElementById("comparison-output").innerHTML = "";
+
+  const output = document.getElementById("comparison-output");
+  output.innerHTML = "";
+  const placeholder = document.createElement("div");
+  placeholder.className = "goal-placeholder";
+  const title = document.createElement("p");
+  title.className = "placeholder-title";
+  title.textContent = "Empty Net — Beat the Keeper";
+  const sub = document.createElement("p");
+  sub.className = "placeholder-sub";
+  sub.textContent = "Save two players above and hit Shoot & Compare to launch their stats past the keeper and inside the goal.";
+  placeholder.appendChild(title);
+  placeholder.appendChild(sub);
+  output.appendChild(placeholder);
+
+  const goalArena = document.getElementById("goal-arena");
+  if (goalArena) {
+    goalArena.classList.remove("goal-scored");
+  }
+
   showStatus("Selections reset.");
 }
 
@@ -297,14 +316,14 @@ function renderComparison(selectedLeagueId) {
   const p2Agg = aggregateLeagueStats(p2Stats, activeLeague.id);
 
   const rows = [
-    ["Club", p1Agg.team, p2Agg.team],
-    ["Position", p1Agg.position, p2Agg.position],
-    ["Appearances", p1Agg.appearances, p2Agg.appearances],
-    ["Minutes", p1Agg.minutes, p2Agg.minutes],
-    ["Goals", p1Agg.goals, p2Agg.goals],
-    ["Assists", p1Agg.assists, p2Agg.assists],
-    ["Yellow Cards", p1Agg.yellowCards, p2Agg.yellowCards],
-    ["Red Cards", p1Agg.redCards, p2Agg.redCards]
+    ["Club", p1Agg.team, p2Agg.team, "none"],
+    ["Position", p1Agg.position, p2Agg.position, "none"],
+    ["Appearances", p1Agg.appearances, p2Agg.appearances, "high"],
+    ["Minutes", p1Agg.minutes, p2Agg.minutes, "high"],
+    ["Goals", p1Agg.goals, p2Agg.goals, "high"],
+    ["Assists", p1Agg.assists, p2Agg.assists, "high"],
+    ["Yellow Cards", p1Agg.yellowCards, p2Agg.yellowCards, "low"],
+    ["Red Cards", p1Agg.redCards, p2Agg.redCards, "low"]
   ];
 
   const table = document.createElement("table");
@@ -321,13 +340,28 @@ function renderComparison(selectedLeagueId) {
   table.appendChild(thead);
 
   const tbody = document.createElement("tbody");
-  rows.forEach(([label, val1, val2]) => {
+  rows.forEach(([label, val1, val2, mode]) => {
     const tr = document.createElement("tr");
-    [label, formatStat(val1), formatStat(val2)].forEach(text => {
-      const td = document.createElement("td");
-      td.textContent = text;
-      tr.appendChild(td);
-    });
+
+    const labelTd = document.createElement("td");
+    labelTd.textContent = label;
+    tr.appendChild(labelTd);
+
+    const td1 = document.createElement("td");
+    td1.textContent = formatStat(val1);
+    const td2 = document.createElement("td");
+    td2.textContent = formatStat(val2);
+
+    if (typeof val1 === "number" && typeof val2 === "number" && val1 !== val2) {
+      if (mode === "high") {
+        (val1 > val2 ? td1 : td2).classList.add("winner");
+      } else if (mode === "low") {
+        (val1 < val2 ? td1 : td2).classList.add("winner");
+      }
+    }
+
+    tr.appendChild(td1);
+    tr.appendChild(td2);
     tbody.appendChild(tr);
   });
   table.appendChild(tbody);
@@ -379,6 +413,7 @@ function compareStats() {
       if (sharedLeagues.length > 0) {
         showStatus("");
         renderComparison(sharedLeagues[0].id);
+        triggerGoalShot();
       } else {
         showStatus("No shared competition found for season " + season + ".", true);
         renderComparison(null);
@@ -394,3 +429,174 @@ function compareStats() {
       }
     });
 }
+
+/* =========================================================
+   3D PITCH INTERACTIVITY (PURE CSS/JS, ZERO DEPENDENCIES)
+   ========================================================= */
+function triggerKickBurst() {
+  const ballRig = document.getElementById("ball-rig");
+  const heroBackdrop = document.getElementById("hero-backdrop");
+  if (ballRig) {
+    ballRig.classList.remove("kick-burst");
+    void ballRig.offsetWidth;
+    ballRig.classList.add("kick-burst");
+  }
+  if (heroBackdrop) {
+    heroBackdrop.classList.remove("kick-impact");
+    void heroBackdrop.offsetWidth;
+    heroBackdrop.classList.add("kick-impact");
+  }
+}
+
+function triggerGoalShot() {
+  const goalArena = document.getElementById("goal-arena");
+  const ballRig = document.getElementById("ball-rig");
+  const goalStage = document.getElementById("stage-goal");
+
+  if (goalStage) {
+    goalStage.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  if (ballRig) {
+    ballRig.classList.remove("shooting-goal");
+    void ballRig.offsetWidth;
+    ballRig.classList.add("shooting-goal");
+  }
+
+  if (goalArena) {
+    goalArena.classList.remove("goal-scored");
+    void goalArena.offsetWidth;
+    goalArena.classList.add("goal-scored");
+  }
+}
+
+function lerp(a, b, t) {
+  return a + (b - a) * t;
+}
+
+function interpolateKeyframes(frames, progress) {
+  if (progress <= frames[0].p) {
+    return frames[0];
+  }
+  for (let i = 0; i < frames.length - 1; i++) {
+    const start = frames[i];
+    const end = frames[i + 1];
+    if (progress <= end.p) {
+      const localT = (progress - start.p) / (end.p - start.p);
+      return {
+        x: lerp(start.x, end.x, localT),
+        y: lerp(start.y, end.y, localT),
+        scale: lerp(start.scale, end.scale, localT),
+        lift: lerp(start.lift, end.lift, localT),
+        rotate: lerp(start.rotate, end.rotate, localT),
+        shadowScale: lerp(start.shadowScale, end.shadowScale, localT)
+      };
+    }
+  }
+  return frames[frames.length - 1];
+}
+
+const BALL_KEYFRAMES = [
+  // Stage 1: Kick-off center foreground
+  { p: 0.0, x: 50, y: 74, scale: 1.05, lift: 0, rotate: 0, shadowScale: 1.05 },
+  // Stage 2: Mid-air arc beside Player 1
+  { p: 0.34, x: 74, y: 44, scale: 1.18, lift: -56, rotate: 280, shadowScale: 0.58 },
+  // Stage 3: Swinging past defender beside Player 2
+  { p: 0.67, x: 28, y: 50, scale: 0.96, lift: -18, rotate: 540, shadowScale: 0.85 },
+  // Stage 4: Curving past keeper into the goal post
+  { p: 1.0, x: 50, y: 24, scale: 0.62, lift: -10, rotate: 900, shadowScale: 0.45 }
+];
+
+function initPitchScene() {
+  const ballRig = document.getElementById("ball-rig");
+  const ballBody = document.getElementById("ball-body");
+  const ballShadow = document.getElementById("ball-shadow");
+  const pitchPlane = document.getElementById("pitch-plane");
+  const navDots = Array.from(document.querySelectorAll(".nav-dot"));
+  const sections = Array.from(document.querySelectorAll(".pitch-section"));
+  const replayBtn = document.getElementById("replay-kick-btn");
+
+  if (!ballRig || !ballBody || !ballShadow || !pitchPlane) {
+    return;
+  }
+
+  let ticking = false;
+
+  function updatePitchScene() {
+    ticking = false;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    const progress = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    const kf = interpolateKeyframes(BALL_KEYFRAMES, progress);
+
+    ballRig.style.left = kf.x + "%";
+    ballRig.style.top = kf.y + "%";
+    ballRig.style.transform = "translate(-50%, -50%) scale(" + kf.scale.toFixed(3) + ")";
+
+    if (!ballRig.classList.contains("kick-burst") && !ballRig.classList.contains("shooting-goal")) {
+      ballBody.style.transform = "translateY(" + kf.lift.toFixed(1) + "px) rotate(" + kf.rotate.toFixed(1) + "deg)";
+    }
+
+    ballShadow.style.transform = "translateX(-50%) scale(" + kf.shadowScale.toFixed(3) + ")";
+    ballShadow.style.opacity = Math.max(0.22, kf.shadowScale * 0.72).toFixed(2);
+
+    const pitchShift = progress * 95;
+    pitchPlane.style.transform =
+      "translateX(-50%) rotateX(" + (64 - progress * 6).toFixed(2) + "deg) translateY(" + pitchShift.toFixed(1) + "px)";
+
+    // Update active side dot
+    let activeIdx = 0;
+    const midY = window.scrollY + window.innerHeight * 0.45;
+    sections.forEach((sec, idx) => {
+      if (midY >= sec.offsetTop) {
+        activeIdx = idx;
+      }
+    });
+    navDots.forEach((dot, idx) => {
+      dot.classList.toggle("active", idx === activeIdx);
+    });
+  }
+
+  function onScroll() {
+    if (!ticking) {
+      ticking = true;
+      window.requestAnimationFrame(updatePitchScene);
+    }
+  }
+
+  ballRig.addEventListener("animationend", function() {
+    ballRig.classList.remove("kick-burst", "shooting-goal");
+    updatePitchScene();
+  });
+
+  if (replayBtn) {
+    replayBtn.addEventListener("click", triggerKickBurst);
+  }
+
+  // Subtle 3D mouse tilt on desktop cards
+  const prefersReduced = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (!prefersReduced) {
+    document.querySelectorAll(".card-3d").forEach(card => {
+      card.addEventListener("mousemove", function(e) {
+        const rect = card.getBoundingClientRect();
+        const relX = (e.clientX - rect.left) / rect.width - 0.5;
+        const relY = (e.clientY - rect.top) / rect.height - 0.5;
+        const rotY = relX * 8;
+        const rotX = -relY * 8;
+        card.style.transform =
+          "perspective(900px) rotateX(" + rotX.toFixed(2) + "deg) rotateY(" + rotY.toFixed(2) + "deg)";
+      });
+      card.addEventListener("mouseleave", function() {
+        card.style.transform = "";
+      });
+    });
+
+    // Entry kick animation
+    triggerKickBurst();
+  }
+
+  window.addEventListener("scroll", onScroll, { passive: true });
+  window.addEventListener("resize", onScroll);
+  updatePitchScene();
+}
+
+document.addEventListener("DOMContentLoaded", initPitchScene);
